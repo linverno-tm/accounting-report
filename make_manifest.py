@@ -7,6 +7,10 @@ HAR `git push` DAN OLDIN ishga tushiring:
     python make_manifest.py
     git add -A && git commit -m "..." && git push
 
+Hech narsa yozmasdan faqat tekshirish (CI shuni ishlatadi):
+
+    python make_manifest.py --check
+
 sha256 nima uchun kerak:
   - yarim yuklangan fayl ishga tushmaydi
   - o'rtadagi kimdir kodni almashtirsa, launcher rad etadi va keshdagi
@@ -15,6 +19,7 @@ sha256 nima uchun kerak:
 
 import os
 import io
+import sys
 import json
 import hashlib
 import datetime
@@ -40,6 +45,31 @@ def core_version():
         if line.startswith("VERSION"):
             return line.split("=", 1)[1].strip().strip('"').strip("'")
     return "0"
+
+
+def check():
+    """manifest.json fayllarga mosmi. Mos bo'lmasa launcher hamma modulni
+    rad etadi va foydalanuvchi eski keshda qolib ketadi."""
+    with io.open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+        man = json.load(f)
+
+    errors = []
+    listed = [(m["name"], m["path"]) for m in man["modules"]]
+    if listed != MODULES:
+        errors.append("modullar ro'yxati yoki tartibi mos emas")
+    if man["version"] != core_version():
+        errors.append("versiya mos emas: manifest %s, config.py %s"
+                      % (man["version"], core_version()))
+    for m in man["modules"]:
+        with open(os.path.join(HERE, m["path"]), "rb") as f:
+            raw = f.read()
+        if hashlib.sha256(raw).hexdigest() != m["sha256"]:
+            errors.append("sha256 mos emas: %s" % m["path"])
+
+    if errors:
+        raise SystemExit("XATO:\n  " + "\n  ".join(errors)
+                         + "\nTuzatish: python make_manifest.py")
+    print("manifest.json fayllarga mos (versiya %s)" % man["version"])
 
 
 def main():
@@ -79,4 +109,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--check" in sys.argv[1:]:
+        check()
+    else:
+        main()
